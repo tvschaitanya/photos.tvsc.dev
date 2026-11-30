@@ -4,9 +4,10 @@ A single-page photo gallery built with [Astro](https://astro.build/) and deploye
 
 ## Features
 
-- **Justified grid in pure CSS.** The layout adapts to each photo's aspect ratio with no JavaScript.
+- **Masonry layout in pure CSS.** 4 columns on large screens, 3 on medium and 2 on small, with no JavaScript.
 - **Lightbox.** Photos open full screen with [Fancybox](https://fancyapps.com/fancybox/), with swipe, drag and pinch-to-zoom.
-- **Optimized images.** Grid thumbnails and lightbox images are converted to WebP at build time. Only the first 6 thumbnails load right away; the rest load as you scroll.
+- **Optimized images.** Every image (grid thumbnails, lightbox images and the social preview) is exported as WebP at build time. Thumbnails come in several sizes so each screen downloads only what it needs. Only the first 6 load right away; the rest load as you scroll.
+- **Cursor effects.** On devices with a mouse or trackpad, photos tilt toward the cursor and the other photos dim. A custom cursor and a soft light follow the pointer. These effects are turned off on touch screens and when reduced motion is on.
 - **Browser caching.** Optimized files in `/_astro/` are cached for 30 days (see `public/_headers`).
 
 ## Getting started
@@ -44,5 +45,4 @@ pnpm wrangler deploy
 ## Credits
 
 - Based on the Astro Photo Grid template
-- CSS justified gallery layout from [Helmut Wandl](https://medium.com/@ehtmlu/css-image-grid-gallery-4ec8824560a1) and [SmolCSS](https://smolcss.dev/#smol-aspect-ratio-gallery)
 - [Fancybox](https://fancyapps.com/fancybox/) lightbox

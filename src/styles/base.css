@@ -1,14 +1,33 @@
 :root {
-  color-scheme: light dark;
-  --bg: #ffffff;
-  --bg-dark: #000000;
-  --outline: #ffffff;
+  color-scheme: dark;
+  --bg: #0a0a0a;
+  --fg: #f4f4f4;
+  --muted: #8c8c8c;
+  --line: rgb(255 255 255 / 0.14);
+  --tile-bg: #161616;
+  --pad: clamp(12px, 2.5vw, 40px);
+  --gap: clamp(10px, 1.2vw, 18px);
+  --radius: 4px;
   --font:
     system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif,
     "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 body {
-  background-color: light-dark(var(--bg), var(--bg-dark));
+  background-color: var(--bg);
+  color: var(--fg);
   font-family: var(--font);
+  overflow-x: hidden;
+}
+
+::selection {
+  background: var(--fg);
+  color: var(--bg);
 }

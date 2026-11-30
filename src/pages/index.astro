@@ -1,124 +1,416 @@
 ---
 import { getImage, Image } from "astro:assets";
-import BaseLayout from "~/layouts/BaseLayout.astro";
 import "@fancyapps/ui/dist/fancybox/fancybox.css";
+import cover from "~/assets/cover.png";
+import BaseLayout from "~/layouts/BaseLayout.astro";
 
-const images = import.meta.glob<{ default: ImageMetadata }>(
+// Every image is exported as WebP.
+const FORMAT = "webp";
+const QUALITY = 80;
+const THUMB_WIDTHS = [320, 480, 640, 960];
+// Matches the column breakpoints in the CSS below.
+const SIZES = "(min-width: 1200px) 25vw, (min-width: 768px) 33vw, 50vw";
+
+const imports = import.meta.glob<{ default: ImageMetadata }>(
   "../images/*.{jpg,jpeg,png,webp}",
 );
+
+const photos = await Promise.all(
+  Object.values(imports).map(async (load) => {
+    const { default: src } = await load();
+    const full = await getImage({ src, format: FORMAT, quality: QUALITY });
+    // Never ask for a thumbnail wider than the original.
+    const widths = [...THUMB_WIDTHS.filter((w) => w < src.width), src.width];
+    return { src, full, widths };
+  }),
+);
+
+const ogImage = await getImage({
+  src: cover,
+  width: 1200,
+  format: FORMAT,
+  quality: QUALITY,
+});
 ---
 
 <BaseLayout
-    title="Chaitanya's Photo Gallery"
-    description="Explore Chaitanya's photo gallery."
+  title="Chaitanya's Photo Gallery"
+  description="Explore Chaitanya's photo gallery."
+  image={{ src: ogImage.src, alt: "Chaitanya's Photo Gallery" }}
 >
-    <section class="justified-gallery" id="photoswipe">
-        {Object.entries(images).map(async ([_path, image], index) => {
-            const { default: imageData } = await image();
-            const fullImage = await getImage({
-                src: imageData,
-                format: "webp",
-                quality: 80,
-            });
-            return (
-                <a
-                    style={`--width: ${imageData.width}; --height: ${imageData.height};`}
-                    href={fullImage.src}
-                    target="_blank"
-                    data-fancybox="gallery"
-                >
-                    <Image
-                        format="webp"
-                        src={imageData}
-                        alt=""
-                        height={400}
-                        loading={index < 6 ? "eager" : "lazy"}
-                    />
-                </a>
-            );
-        })}
-    </section>
+  <div class="glow" aria-hidden="true"></div>
+  <div class="cursor" aria-hidden="true"><span>View</span></div>
+
+  <header class="bar">
+    <h1 class="title">Chaitanya’s Photo Gallery</h1>
+  </header>
+
+  <main class="gallery">
+    {
+      photos.map(({ src, full, widths }, index) => (
+        <a
+          class="tile"
+          href={full.src}
+          data-fancybox="gallery"
+          data-width={src.width}
+          data-height={src.height}
+          aria-label={`Open photo ${index + 1} of ${photos.length}`}
+        >
+          <Image
+            src={src}
+            widths={widths}
+            sizes={SIZES}
+            format={FORMAT}
+            quality={QUALITY}
+            alt=""
+            loading={index < 4 ? "eager" : "lazy"}
+            decoding="async"
+          />
+        </a>
+      ))
+    }
+  </main>
 </BaseLayout>
 
 <script>
-    import { Fancybox } from "@fancyapps/ui/dist/fancybox/";
+  import { Fancybox } from "@fancyapps/ui/dist/fancybox/";
 
-    Fancybox.bind("[data-fancybox]", {
-        theme: "auto",
-        mainStyle: {
-            "--f-button-width": "44px",
-            "--f-button-height": "44px",
-            "--f-button-border-radius": "50%",
-            "--f-toolbar-padding": "16px",
+  Fancybox.bind("[data-fancybox]", {
+    theme: "dark",
+    mainStyle: {
+      "--f-button-width": "44px",
+      "--f-button-height": "44px",
+      "--f-button-border-radius": "50%",
+      "--f-toolbar-padding": "16px",
+    },
+    Carousel: {
+      Arrows: false,
+      Toolbar: {
+        display: {
+          left: [],
+          middle: [],
+          right: ["close"],
         },
-        Carousel: {
-            Arrows: false,
-            Toolbar: {
-                display: {
-                    left: [],
-                    middle: [],
-                    right: ["close"],
-                },
-            },
-            transition: "slide",
-        },
+      },
+      transition: "slide",
+    },
+  });
+
+  // Cursor effects: only on devices with a precise pointer, and only
+  // when the user hasn't asked for reduced motion.
+  const canHover = matchMedia("(hover: hover) and (pointer: fine)").matches;
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  if (canHover && !reduceMotion) {
+    const root = document.documentElement;
+    const cursor = document.querySelector<HTMLElement>(".cursor");
+    root.classList.add("pointer-fx");
+
+    let x = innerWidth / 2;
+    let y = innerHeight / 3;
+    let cx = x;
+    let cy = y;
+    let tile: HTMLElement | null = null;
+    let tileRect: DOMRect | null = null;
+    let running = false;
+
+    const setTile = (next: HTMLElement | null) => {
+      if (next === tile) return;
+      tile?.style.removeProperty("--px");
+      tile?.style.removeProperty("--py");
+      tile = next;
+      tileRect = null;
+      cursor?.classList.toggle("is-view", Boolean(tile));
+    };
+
+    const frame = () => {
+      cx += (x - cx) * 0.2;
+      cy += (y - cy) * 0.2;
+      if (cursor) cursor.style.translate = `${cx}px ${cy}px`;
+
+      root.style.setProperty("--mx", `${x}px`);
+      root.style.setProperty("--my", `${y}px`);
+
+      if (tile) {
+        tileRect ??= tile.getBoundingClientRect();
+        const px = (x - tileRect.left) / tileRect.width;
+        const py = (y - tileRect.top) / tileRect.height;
+        tile.style.setProperty("--px", px.toFixed(3));
+        tile.style.setProperty("--py", py.toFixed(3));
+      }
+
+      if (Math.abs(x - cx) > 0.1 || Math.abs(y - cy) > 0.1) {
+        requestAnimationFrame(frame);
+      } else {
+        running = false;
+      }
+    };
+
+    const kick = () => {
+      if (!running) {
+        running = true;
+        requestAnimationFrame(frame);
+      }
+    };
+
+    addEventListener(
+      "pointermove",
+      (e) => {
+        x = e.clientX;
+        y = e.clientY;
+        cursor?.classList.remove("is-hidden");
+        kick();
+      },
+      { passive: true },
+    );
+
+    addEventListener(
+      "scroll",
+      () => {
+        tileRect = null;
+        kick();
+      },
+      { passive: true },
+    );
+
+    document.addEventListener("pointerover", (e) => {
+      setTile((e.target as Element).closest<HTMLElement>(".tile"));
     });
+
+    document.documentElement.addEventListener("pointerleave", () => {
+      setTile(null);
+      cursor?.classList.add("is-hidden");
+    });
+  }
 </script>
 
 <style>
-    .justified-gallery {
-        --padding: max(2.5vw, 12px);
-        --space: max(2.5vw, 12px);
-        --min-height: clamp(200px, 20vw, 400px);
+  /* ---------- Title bar ---------- */
+  .bar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    padding: clamp(14px, 2vw, 22px) var(--pad);
+    background: rgb(10 10 10 / 0.72);
+    backdrop-filter: blur(14px) saturate(1.4);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+    border-bottom: 1px solid var(--line);
+  }
 
-        padding: var(--padding);
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--space);
+  .title {
+    font-size: clamp(1rem, 1.6vw, 1.25rem);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+  }
 
-        a {
-            flex-grow: calc(var(--width) * (100000 / var(--height)));
-            flex-basis: calc(
-                var(--min-height) * (var(--width) / var(--height))
-            );
-            aspect-ratio: var(--width) / var(--height);
-            overflow: hidden;
-            opacity: 1;
-            transition: all 0.05s ease-in-out;
-        }
+  /* ---------- Masonry (CSS columns) ---------- */
+  .gallery {
+    padding: var(--gap) var(--pad) var(--pad);
+    columns: 2;
+    column-gap: var(--gap);
 
-        a img {
-            display: block;
-            object-fit: cover;
-            height: 100%;
-            width: 100%;
-        }
-
-        a:focus-visible {
-            outline: 3px solid var(--outline);
-            outline-offset: 2px;
-            transform: scale(1.05);
-            z-index: 1;
-            border-radius: 2px;
-            box-shadow: 0 2px 4px 2px rgba(0, 0, 0, 0.1);
-        }
-
-        a.hidden {
-            transition: opacity 0.4s ease-in-out;
-            opacity: 0;
-        }
-
-        /* Prevent awkward gap from showing after image in last row */
-        &::after {
-            content: "";
-            flex-grow: 1000000000;
-        }
-
-        /* Mobile-only */
-        @media (width < 640px) {
-            &::after {
-                display: none;
-            }
-        }
+    @media (width >= 768px) {
+      columns: 3;
     }
+
+    @media (width >= 1200px) {
+      columns: 4;
+    }
+  }
+
+  .tile {
+    position: relative;
+    display: block;
+    margin-bottom: var(--gap);
+    break-inside: avoid;
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: var(--tile-bg);
+    transition:
+      transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1),
+      filter 0.4s ease,
+      box-shadow 0.4s ease;
+
+    img {
+      width: 100%;
+      height: auto;
+      transition:
+        scale 0.8s cubic-bezier(0.2, 0.8, 0.2, 1),
+        translate 0.4s ease-out;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--fg);
+      outline-offset: 3px;
+      z-index: 1;
+    }
+  }
+
+  /* Cursor-driven tilt, parallax, glare and focus dimming */
+  :global(.pointer-fx) .tile {
+    cursor: none;
+    --dx: calc(var(--px, 0.5) - 0.5);
+    --dy: calc(var(--py, 0.5) - 0.5);
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(
+        circle at calc(var(--px, 0.5) * 100%) calc(var(--py, 0.5) * 100%),
+        rgb(255 255 255 / 0.22),
+        transparent 50%
+      );
+      opacity: 0;
+      transition: opacity 0.4s ease;
+    }
+
+    &:hover {
+      z-index: 2;
+      transform: perspective(1000px) rotateX(calc(var(--dy) * -8deg))
+        rotateY(calc(var(--dx) * 8deg)) scale(1.03);
+      box-shadow: 0 30px 60px -20px rgb(0 0 0 / 0.8);
+
+      img {
+        scale: 1.1;
+        translate: calc(var(--dx) * -16px) calc(var(--dy) * -16px);
+      }
+
+      &::after {
+        opacity: 1;
+      }
+    }
+  }
+
+  :global(.pointer-fx) .gallery:has(.tile:hover) .tile:not(:hover) {
+    filter: brightness(0.4) saturate(0.4);
+  }
+
+  /* ---------- Custom cursor ---------- */
+  .cursor {
+    display: none;
+  }
+
+  :global(.pointer-fx) .cursor {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 10000;
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    margin: -7px 0 0 -7px;
+    border-radius: 50%;
+    background: #fff;
+    color: #000;
+    mix-blend-mode: difference;
+    pointer-events: none;
+    font-size: 0.6rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    transition:
+      width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+      height 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+      margin 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 0.3s ease;
+
+    span {
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    &.is-view {
+      width: 60px;
+      height: 60px;
+      margin: -30px 0 0 -30px;
+      mix-blend-mode: normal;
+      background: rgb(255 255 255 / 0.92);
+
+      span {
+        opacity: 1;
+      }
+    }
+
+    &.is-hidden {
+      opacity: 0;
+    }
+  }
+
+  /* Soft light that follows the cursor */
+  .glow {
+    display: none;
+  }
+
+  :global(.pointer-fx) .glow {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(
+      700px circle at var(--mx, 50%) var(--my, 30%),
+      rgb(255 255 255 / 0.06),
+      transparent 60%
+    );
+  }
+
+  /* ---------- Lightbox thumbnails ---------- */
+  :global(html .fancybox__container) {
+    --f-thumb-width: 100px;
+    --f-thumb-height: 80px;
+    /* Extra room above and below so the glow isn't cut off */
+    --f-thumbs-padding-y: 16px;
+  }
+
+  /* The current thumb shows the whole photo at its own shape
+     (portrait or landscape) instead of a cropped slice. */
+  :global(.f-thumbs.f-thumbs .f-thumbs__slide.is-selected button) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    /* Let the glow spill outside the thumb box. Kept as inset() so the
+       slide animation between thumbs stays smooth. */
+    clip-path: inset(-20px calc(var(--clip-shift, 0px) - 20px));
+  }
+
+  /* White border hugs the photo itself, not the empty box around it. */
+  :global(.f-thumbs .f-thumbs__slide.is-selected img) {
+    flex: none;
+    width: auto;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: var(--f-thumb-border-radius, 4px);
+    outline: 2px solid #fff;
+    outline-offset: -2px;
+    box-shadow: 0 0 12px rgb(255 255 255 / 0.15);
+  }
+
+  /* ---------- Motion ---------- */
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      /* Photos fade and lift in as they scroll into view */
+      .tile {
+        animation: reveal linear both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 35%;
+      }
+    }
+  }
+
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      translate: 0 40px;
+      scale: 0.95;
+    }
+  }
 </style>
