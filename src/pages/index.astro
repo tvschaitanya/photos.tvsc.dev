@@ -1,5 +1,5 @@
 ---
-import { Image } from "astro:assets";
+import { getImage, Image } from "astro:assets";
 import BaseLayout from "~/layouts/BaseLayout.astro";
 import "@fancyapps/ui/dist/fancybox/fancybox.css";
 
@@ -15,10 +15,15 @@ const images = import.meta.glob<{ default: ImageMetadata }>(
     <section class="justified-gallery" id="photoswipe">
         {Object.entries(images).map(async ([_path, image], index) => {
             const { default: imageData } = await image();
+            const fullImage = await getImage({
+                src: imageData,
+                format: "webp",
+                quality: 80,
+            });
             return (
                 <a
                     style={`--width: ${imageData.width}; --height: ${imageData.height};`}
-                    href={imageData.src}
+                    href={fullImage.src}
                     target="_blank"
                     data-fancybox="gallery"
                 >
@@ -27,7 +32,7 @@ const images = import.meta.glob<{ default: ImageMetadata }>(
                         src={imageData}
                         alt=""
                         height={400}
-                        loading={index < 20 ? "eager" : "lazy"}
+                        loading={index < 6 ? "eager" : "lazy"}
                     />
                 </a>
             );
